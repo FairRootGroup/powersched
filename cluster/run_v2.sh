@@ -45,7 +45,7 @@ for year in 2023 2024 2025; do
     TRAIN_PRICES="${TRAIN_PRICES:+$TRAIN_PRICES,}data-external/prices_$year.csv"
 done
 TEST_PRICES="data-external/prices_$TEST_YEAR.csv"
-TRACE_FILE=data-internal/allusers-main-30.log
+TRACE_FILE=data/allusers-main-30.log
 
 if [[ ! "$WEIGHTS_TAG" =~ ^e([0-9])p([0-9])s([0-9])$ ]] \
         || (( BASH_REMATCH[1] + BASH_REMATCH[2] + BASH_REMATCH[3] != 10 )); then

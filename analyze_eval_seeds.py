@@ -9,7 +9,7 @@ process; the per-seed totals come from the eval_summary.json that train.py write
 Example (a held-out test year):
   python analyze_eval_seeds.py --seeds 1,2,3,4,5 --parallel 5 --tag prices2024 --out eval_2024.json -- \\
       --session v2_run --efficiency-weight 0.4 --price-weight 0.4 --idle-weight 0 --job-age-weight 0.2 \\
-      --prices data-external/prices_2024.csv --hourly-jobs data-internal/allusers-main-30.log \\
+      --prices data-external/prices_2024.csv --hourly-jobs data/allusers-main-30.log \\
       --job-arrival-scale 1.5 --flush-after-drop-streak 3 --model 8000000
 """
 

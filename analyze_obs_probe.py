@@ -57,7 +57,7 @@ def main():
     p.add_argument("--seed", type=int, default=301)
     p.add_argument("--eval-months", type=int, default=13)
     p.add_argument("--prices", default="data-external/prices_2023.csv")
-    p.add_argument("--hourly-jobs", default="data-internal/allusers-main-30.log")
+    p.add_argument("--hourly-jobs", default="data/allusers-main-30.log")
     p.add_argument("--job-arrival-scale", type=float, default=1.0)
     p.add_argument("--stochastic", action="store_true", help="Sample actions instead of taking the most likely one.")
     p.add_argument("--out", required=True)
