@@ -197,6 +197,8 @@ def section_curricula(a):
     for c in ("de", "e", "paper"):
         for s in ("1.0", "1.5"):
             x = d[(d.curriculum == c) & (d.scale == s)]
+            if x.empty:  # e.g. the archive holds no paper-curriculum runs
+                continue
             print(f"  {c} x{s}: {fmt(x.savings_off_pct.mean(), x.savings_off_pct.std())} %, "
                   f"wait {fmt(x.avg_wait_h.mean(), x.avg_wait_h.std())} h, savings range {x.savings_off_pct.min():.1f}..{x.savings_off_pct.max():.1f}, "
                   f"lossy {int(x.lossy.sum())}, lost {x.lost_total.sum():,.0f}")

@@ -9,7 +9,7 @@ Training and evaluation scripts for the v2 runs. Each script's header has the fu
 
 ## Training
 
-- **`run_v2.sh <paper|de|e> <seed> <test-year> [weights]`**: one run. It trains the curriculum (8M steps), validates every 500K steps on the two training years, then evaluates the best validated checkpoint per wait budget and the last checkpoint on the held-out year (seeds 100/200/301, ×1.5 and ×1.0). Rerunning resumes. It runs in the venv or inside the image; `SMOKE=1` gives a short version.
+- **`run_v2.sh <paper|de|e> <seed> <test-year> [weights]`**: one run. It trains the curriculum (8M steps), validates every 500K steps on the two training years, then evaluates the best validated checkpoint per wait budget and the last checkpoint on the held-out year (seeds 100/200/301, ×1.5 and ×1.0). This built-in evaluation is a quick check after training; the paper's results come from `eval_final.sh` below. Rerunning resumes. It runs in the venv or inside the image; `SMOKE=1` gives a short version.
 - **`v2_grid.slurm`**: round 1 as a Slurm array: 3 curricula × 3 seeds × 3 held-out years = 27 runs.
 - **`v2_weights.slurm`**: round 2: curriculum `de`, 4 further weight combinations × 3 seeds × 3 years = 36 runs. Round 1's `de` runs supply e4p4s2.
 
@@ -26,3 +26,11 @@ These run locally, in the venv, with several evaluations in parallel (`PARALLEL`
 - **`eval_final.sh <main|trace|probe|heuristics|all> [sessions dir]`**: every evaluation behind the paper's results, on the final checkpoints (8M steps) with evaluation seeds 101/201/301, by calling the three scripts above. Results carry the tag prefix `f101_`. The parts write separate files, so they can run on different machines that share the sessions directory.
 
 Summaries of the training runs themselves: `analyze_grid.py` and `analyze_validation.py` in the repository root.
+
+## Reproducing the paper
+
+1. Train: `sbatch cluster/v2_grid.slurm` and `sbatch cluster/v2_weights.slurm` (or `run_v2.sh` per run). The paper uses the `de` runs (main results) and the `e` runs (curriculum comparison).
+2. Evaluate: `cluster/eval_final.sh all sessions/v2`.
+3. Summarise: `python analyze_final.py --sessions sessions/v2` (results tables and text, per section), `python analyze_probe.py --sessions sessions/v2 --step 8000000 --seeds 101,201,301` (observation ablation) and `python analyze_heuristics.py --tag f101` (rule-based controller).
+
+Steps 2 and 3 also work on the archived runs instead of retraining. **`pack_archive.py`** writes that archive: the final checkpoint, validation history, configuration and `f101_` evaluations of every run, the controller evaluations, a manifest with checkpoint hashes, and `archive_README.md` as its README (with the mapping of results to paper sections).
