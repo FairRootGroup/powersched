@@ -54,7 +54,7 @@ Copy or link `sessions/` to the code's `sessions/v2` (or pass the directory), th
 cluster/eval_final.sh all sessions/v2
 ```
 
-re-runs every evaluation above; existing result files are skipped, so remove `eval/*_f101_*` to recompute them. Evaluation is deterministic given the checkpoint, prices, trace and seed; the archived results were produced with commit 05a7125 of the code.
+re-runs every evaluation above. Existing results are skipped; to recompute them, first remove `eval/*_f101_*` and `eval/probe/` in every session (`rm -r sessions/v2/*/eval/*_f101_* sessions/v2/*/eval/probe`). The controller is evaluated into the code's `sessions/heuristics/` (summary: `python analyze_heuristics.py --tag f101`); remove `sessions/heuristics/test*/eval/*_f101.json` to recompute it. Evaluation is deterministic given the checkpoint, prices, trace and seed; the archived results were produced with commit 05a7125 of the code.
 
 ## Reproducing the training
 

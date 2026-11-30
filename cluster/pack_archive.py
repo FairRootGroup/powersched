@@ -70,6 +70,13 @@ def copy(src: str, dst: str) -> None:
     shutil.copy2(src, dst)
 
 
+def missing_files(session_dir: str) -> list[str]:
+    """Files every archived run needs: the final checkpoint and its held-out evaluations at both scales."""
+    required = [os.path.join("models", "*", f"{STEP}.zip")]
+    required += [os.path.join("eval", f"m{STEP}_x{s}_f101_heldout.json") for s in ("1.0", "1.5")]
+    return [r for r in required if not glob.glob(os.path.join(session_dir, r))]
+
+
 def pack_run(session_dir: str, out_sessions: str) -> dict:
     name = os.path.basename(session_dir)
     curriculum, tag, seed, held_out = SESSION_RE.match(name).groups()
@@ -123,12 +130,20 @@ def main() -> None:
     if os.path.exists(a.out):
         raise SystemExit(f"{a.out} exists; remove it first")
 
-    rows = []
-    for sd in sorted(glob.glob(os.path.join(a.sessions, "*"))):
-        m = SESSION_RE.match(os.path.basename(sd))
-        if m and m[1] in curricula:
-            rows.append(pack_run(sd, os.path.join(a.out, "sessions")))
-    for f in sorted(glob.glob(os.path.join(a.heuristics, "test*", "eval", "*_f101.json"))):
+    # Check the inputs before writing anything, so a failed check leaves no partial archive.
+    runs = [sd for sd in sorted(glob.glob(os.path.join(a.sessions, "*")))
+            if (m := SESSION_RE.match(os.path.basename(sd))) and m[1] in curricula]
+    if not runs:
+        raise SystemExit(f"no runs of curricula {a.curricula} in {a.sessions}")
+    problems = [f"{os.path.basename(sd)}: missing {f}" for sd in runs for f in missing_files(sd)]
+    heuristics = sorted(glob.glob(os.path.join(a.heuristics, "test*", "eval", "*_f101.json")))
+    if not heuristics:
+        problems.append(f"{a.heuristics}: no rule-based controller results (test*/eval/*_f101.json)")
+    if problems:
+        raise SystemExit("cannot pack the archive:\n  " + "\n  ".join(problems))
+
+    rows = [pack_run(sd, os.path.join(a.out, "sessions")) for sd in runs]
+    for f in heuristics:
         copy(f, os.path.join(a.out, "heuristics", os.path.relpath(f, a.heuristics)))
 
     with open(os.path.join(a.out, "manifest.csv"), "w", newline="") as f:
