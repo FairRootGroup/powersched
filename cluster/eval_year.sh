@@ -10,7 +10,7 @@
 #   PRICES=<csv>  other prices for that year (e.g. rescaled), with TAG=<name> to keep their results apart
 #   SCALES="1.5 1.0"  arrival scales
 #   STEPS=both  checkpoints: best (the pick), last (8M) or both
-#   TRACE=<log>  workload trace (default: the training trace, data-internal/allusers-main-30.log)
+#   TRACE=<log>  workload trace (default: the training trace, data/allusers-main-30.log)
 #   SEEDS=100,200,301  evaluation seeds
 #   CURRICULA=de  curricula whose runs are evaluated (e.g. "de e paper")
 #
@@ -28,7 +28,7 @@ SCALES="${SCALES:-1.5 1.0}"
 STEPS="${STEPS:-both}"
 SEEDS="${SEEDS:-100,200,301}"
 CURRICULA="${CURRICULA:-de}"
-TRACE="${TRACE:-data-internal/allusers-main-30.log}"
+TRACE="${TRACE:-data/allusers-main-30.log}"
 [[ -f "$TRACE" ]] || { echo "no $TRACE" >&2; exit 1; }
 if [[ "$YEAR" == heldout ]]; then
     [[ -n "${TAG:-}" && -z "${PRICES:-}" ]] || { echo "heldout needs TAG and no PRICES" >&2; exit 1; }

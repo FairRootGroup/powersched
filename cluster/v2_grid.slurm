@@ -4,7 +4,7 @@
 #
 # Array index i: curriculum = i / 9 (paper, de, e), seed = (i / 3) % 3 (1, 2, 3), test year = i % 3.
 #
-# The repository (with data-internal/allusers-main-30.log), the image and the outputs must be on a
+# The repository, the image and the outputs must be on a
 # filesystem the worker nodes see (e.g. /lustre/rz/$USER/powersched); submit from that directory,
 # since the job runs in $SLURM_SUBMIT_DIR and the --output path below is relative to it.
 # Submit from the repository root (fill in partition/account for the cluster):

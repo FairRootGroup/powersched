@@ -23,8 +23,23 @@ cd "$REPO"
 export PARALLEL="${PARALLEL:-7}" SEEDS=101,201,301 STEPS=last
 SECOND_TRACE=data/allusers-main-30-2026-11.log
 SCALED_2022="$OUTPUT_DIR/prices_2022_scaled.csv"  # 2022 prices / 2.686: mean of the training years
+if [[ -n "${APPTAINER_CONTAINER:-}" ]]; then PY=python; else PY="$REPO/venv/bin/python"; fi
+
+# 2022 prices scaled to the mean over all hours of 2023-2025 (factor 1/2.686), rounded to cents.
+make_scaled_2022() {
+    [[ -f "$SCALED_2022" ]] && return
+    "$PY" - "$SCALED_2022" <<'EOF'
+import sys
+import pandas as pd
+src = pd.read_csv("data-external/prices_2022.csv", encoding="utf-8-sig")
+train = pd.concat([pd.read_csv(f"data-external/prices_{y}.csv", encoding="utf-8-sig").Price for y in (2023, 2024, 2025)])
+src["Price"] = (src.Price * train.mean() / src.Price.mean()).round(2)
+src.to_csv(sys.argv[1], index=False)
+EOF
+}
 
 run_main() {
+    make_scaled_2022
     CURRICULA="de e paper" TAG=f101_heldout cluster/eval_year.sh heldout "$OUTPUT_DIR"
     TAG=f101_new2022 cluster/eval_year.sh 2022 "$OUTPUT_DIR"
     PRICES="$SCALED_2022" TAG=f101_scaled2022 SCALES=1.5 cluster/eval_year.sh 2022 "$OUTPUT_DIR"

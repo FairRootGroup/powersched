@@ -49,7 +49,7 @@ powersched/
 │   └── tests.yml           # GitHub Actions test workflow
 ├── train.py                # Main training script
 ├── train_iter.py           # Sequential training
-├── cluster/                # Apptainer image (powersched-cpu.def), v2 run script (run_v2.sh), Slurm arrays (v2_grid.slurm, v2_weights.slurm), evaluation drivers (eval_year.sh, eval_heuristics.sh, eval_probe.sh)
+├── cluster/                # Apptainer image (powersched-cpu.def), v2 run script (run_v2.sh), Slurm arrays (v2_grid.slurm, v2_weights.slurm), evaluation drivers (eval_year.sh, eval_heuristics.sh, eval_probe.sh, eval_final.sh), archive packer (pack_archive.py)
 ├── analyze_arrivalscale_occupancy.py  # Analysis: arrival scale effects on occupancy
 ├── analyze_lambda_occupancy.py        # Analysis: lambda parameter effects on occupancy
 ├── analyze_seed_occupancy.py          # Analysis: seed-based training run comparison
@@ -120,7 +120,7 @@ python ./train.py --evaluate-savings --session my_experiment
 **Evaluate over several evaluation seeds** (different job arrivals; mean ± std):
 ```bash
 python analyze_eval_seeds.py --seeds 1,2,3,4,5 --parallel 5 --tag prices2024 --out eval_2024.json -- \
-    --session my_experiment --prices data-external/prices_2024.csv --hourly-jobs data-internal/allusers-main-30.log --model 8000000
+    --session my_experiment --prices data-external/prices_2024.csv --hourly-jobs data/allusers-main-30.log --model 8000000
 ```
 Everything after `--` goes to `train.py` unchanged.
 This runs the trained model for the specified number of months and generates:

@@ -24,7 +24,7 @@ SCALES="${SCALES:-1.5 1.0}"
 SEEDS="${SEEDS:-100,200,301}"
 TAG="${TAG:-test}"
 PARALLEL="${PARALLEL:-6}"
-TRACE="${TRACE:-data-internal/allusers-main-30.log}"
+TRACE="${TRACE:-data/allusers-main-30.log}"
 
 jobs_file="$(mktemp)"
 trap 'rm -f "$jobs_file"' EXIT
