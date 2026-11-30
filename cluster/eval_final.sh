@@ -28,7 +28,7 @@ if [[ -n "${APPTAINER_CONTAINER:-}" ]]; then PY=python; else PY="$REPO/venv/bin/
 # 2022 prices scaled to the mean over all hours of 2023-2025 (factor 1/2.686), rounded to cents.
 make_scaled_2022() {
     [[ -f "$SCALED_2022" ]] && return
-    "$PY" - "$SCALED_2022" <<'EOF'
+    "$PY" - "$SCALED_2022.tmp" <<'EOF'
 import sys
 import pandas as pd
 src = pd.read_csv("data-external/prices_2022.csv", encoding="utf-8-sig")
@@ -36,6 +36,7 @@ train = pd.concat([pd.read_csv(f"data-external/prices_{y}.csv", encoding="utf-8-
 src["Price"] = (src.Price * train.mean() / src.Price.mean()).round(2)
 src.to_csv(sys.argv[1], index=False)
 EOF
+    mv "$SCALED_2022.tmp" "$SCALED_2022"  # only a complete file is reused by later calls
 }
 
 run_main() {
