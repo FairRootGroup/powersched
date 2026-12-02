@@ -8,7 +8,7 @@ Trained policies and evaluation outputs behind the results of the PowerSched pap
 - `sessions/<run>/`: one directory per run, in the layout `train.py` and the evaluation scripts expect:
   - `models/<weights>/8000000.zip`: the final checkpoint (8M steps). All reported results use it.
   - `models/<weights>/validation.jsonl`: validation during training (every 500K steps, on the two training years), for monitoring only.
-  - `config.json`: reward weights, training seed, held-out year and the arguments of every curriculum stage, as recorded. The recorded trace path `data-internal/allusers-main-30.log` is the non-public original of the released `data/allusers-main-30.log`; both give identical workload distributions and templates.
+  - `config.json`: reward weights, training seed, held-out year and the arguments of every curriculum stage, as recorded. Stages `stageD` and `stageE` (the names in `cluster/run_v2.sh`) are stages 1 and 2 of the paper; the `e` runs have only `stageE`. The recorded trace path `data-internal/allusers-main-30.log` is the non-public original of the released `data/allusers-main-30.log`; both give identical workload distributions and templates.
   - `eval/m8000000_x<scale>_f101_<setting>.json`: evaluations with seeds 101, 201 and 301 over 364 days; `runs` holds one summary per seed.
   - `eval/probe/m8000000_x1.0_<variant>_s<seed>.json`: observation ablation (`de` runs).
 - `heuristics/test<year>/eval/*_f101.json`: the rule-based controller on the same price years and seeds.
