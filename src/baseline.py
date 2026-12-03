@@ -62,8 +62,14 @@ def baseline_step(
 
     # Age jobs already waiting before admitting this step's new arrivals.
     aged_dropped = baseline_queue.age(MAX_JOB_AGE)
+    ledger = metrics.service[1] if metrics.service else None
+    if ledger:
+        ledger.expire(baseline_queue.expired_rows)
 
-    _added, rejected_queue_full = baseline_queue.add(new_jobs_durations, new_jobs_nodes, new_jobs_cores)
+    added, rejected_queue_full = baseline_queue.add(new_jobs_durations, new_jobs_nodes, new_jobs_cores)
+    if ledger:
+        ledger.arrive(np.asarray(new_jobs_durations), np.asarray(new_jobs_nodes), np.asarray(new_jobs_cores), added)
+        ledger.before_dispatch(len(baseline_queue))
     metrics.baseline_jobs_submitted += len(new_jobs_durations)
     metrics.episode_baseline_jobs_submitted += len(new_jobs_durations)
     if rejected_queue_full > 0:
@@ -93,6 +99,8 @@ def baseline_step(
         metrics.episode_baseline_max_queue_size_reached = num_unprocessed_jobs
 
     num_used_cores = int(num_on_nodes * CORES_PER_NODE - np.sum(baseline_cores_available))
+    if ledger:
+        ledger.execute(num_used_cores)
     baseline_power_mwh = power_consumption_mwh(num_on_nodes, num_used_cores)
     baseline_power_off_mwh = power_consumption_mwh(num_used_nodes, num_used_cores)
     baseline_cost = baseline_power_mwh * current_price

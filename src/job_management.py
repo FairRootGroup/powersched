@@ -8,6 +8,7 @@ from src.config import (
     MAX_NODES, CORES_PER_NODE, MAX_QUEUE_SIZE, MAX_JOB_DURATION
 )
 from src.metrics_tracker import MetricsTracker
+from src.service_accounting import job_class
 
 # firstfit: go through the queue in arrival order and start every job that fits now.
 # easy:     oldest job first, with EASY backfilling (reservations for the oldest blocked jobs).
@@ -29,6 +30,8 @@ class JobQueue:
         self.capacity = capacity
         self._buf = np.zeros((capacity, 4), dtype=np.int32)
         self._n = 0
+        # Rows removed by the last age() call (for the service accounting).
+        self.expired_rows = self._buf[:0]
 
     def __len__(self) -> int:
         return self._n
@@ -59,6 +62,7 @@ class JobQueue:
         rows[:, 1] += 1
         # Ages never increase along the queue, so the expired jobs are the leading ones.
         dropped = int(np.searchsorted(-rows[:, 1], -max_age, side="left"))
+        self.expired_rows = rows[:dropped].copy()
         if dropped:
             self._remove_prefix(dropped)
         return dropped
@@ -105,6 +109,8 @@ def process_ongoing_jobs(
     """
     completed_jobs = []
     completed_wait_time = 0
+    completed_classes: list[int] = []
+    completed_work: list[int] = []
 
     for job_id, job_data in running_jobs.items():
         job_data['duration'] -= 1
@@ -113,6 +119,9 @@ def process_ongoing_jobs(
         if job_data['duration'] <= 0:
             completed_jobs.append(job_id)
             completed_wait_time += int(job_data.get('wait_time', 0))
+            if 'class' in job_data:
+                completed_classes.append(job_data['class'])
+                completed_work.append(job_data['work'])
             # Release resources
             for node_idx, cores_used in job_data['allocation']:
                 cores_available[node_idx] += cores_used
@@ -122,6 +131,8 @@ def process_ongoing_jobs(
         del running_jobs[job_id]
 
     if metrics is not None and completed_jobs:
+        if metrics.service:
+            metrics.service[int(is_baseline)].complete(completed_classes, completed_work)
         completed_count = len(completed_jobs)
         if is_baseline:
             metrics.baseline_jobs_completed += completed_count
@@ -160,7 +171,7 @@ def _start_job(
         is_baseline: bool,
 ) -> None:
     """Start ``job`` (a queue row) on ``chosen_nodes``. The caller removes it from the queue."""
-    job_duration, job_age, _job_nodes, job_cores_per_node = (int(v) for v in job)
+    job_duration, job_age, job_nodes, job_cores_per_node = (int(v) for v in job)
 
     job_allocation = []
     for node_idx in chosen_nodes:
@@ -173,6 +184,9 @@ def _start_job(
         "allocation": job_allocation,
         "wait_time": job_age,
     }
+    if metrics.service:  # job class and work, for the service accounting
+        running_jobs[job_id]["class"] = job_class(job_duration, job_nodes, job_cores_per_node)
+        running_jobs[job_id]["work"] = job_nodes * job_cores_per_node * job_duration
     # Record scheduling delay when the job starts.
     # Completion metrics are tracked separately when the job actually finishes.
     if is_baseline:
@@ -385,5 +399,7 @@ def dispatch_jobs(
                     break
         pos = next_pos
 
+    if metrics.service:
+        metrics.service[int(is_baseline)].launch(rows[started])
     queue.remove(started)
     return len(started), next_job_id

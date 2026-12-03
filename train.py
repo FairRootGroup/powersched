@@ -227,7 +227,8 @@ def main():
 
     def make_env(evaluation_mode: bool) -> ComputeClusterEnv:
         scale_range = None if evaluation_mode else arrival_scale_range
-        return ComputeClusterEnv(**env_kwargs(), evaluation_mode=evaluation_mode, job_arrival_scale_range=scale_range)
+        return ComputeClusterEnv(**env_kwargs(), evaluation_mode=evaluation_mode, job_arrival_scale_range=scale_range,
+                                 service_accounting=args.evaluate_savings)
 
     def env_kwargs(**overrides) -> dict:
         kwargs = dict(weights=weights,
@@ -662,6 +663,29 @@ def main():
                     summary["oracle_contiguous_cost"] = env.metrics.oracle_contiguous_cost
                     summary["capture_liquid_pct"] = safe_ratio(total_savings_vs_baseline_off * 100.0, total_baseline_off_cost - env.metrics.oracle_cost)
                     summary["capture_contiguous_pct"] = safe_ratio(total_savings_vs_baseline_off * 100.0, total_baseline_off_cost - env.metrics.oracle_contiguous_cost)
+                # Job and work accounting per side over the whole evaluation (src/service_accounting.py):
+                # loss causes, queue capacity, waiting-time percentiles, executed and unfinished work, job classes
+                # (switched on for --evaluate-savings, see make_env).
+                service = {
+                    "agent": env.metrics.service[0].summary(env.queue.rows(), env.running_jobs),
+                    "baseline": env.metrics.service[1].summary(env.baseline_queue.rows(), env.baseline_running_jobs),
+                }
+                agent_s, base_s = service["agent"], service["baseline"]
+                summary.update({
+                    "wait_p95_h": agent_s["wait_h"]["p95"], "wait_p99_h": agent_s["wait_h"]["p99"],
+                    "wait_max_h": agent_s["wait_h"]["max"],
+                    "max_queue_before_dispatch": agent_s["queue"]["max_before_dispatch"],
+                    "hours_at_capacity": agent_s["queue"]["hours_at_capacity"],
+                    "hours_with_rejection": agent_s["queue"]["hours_with_rejection"],
+                    "executed_core_hours": agent_s["core_hours"]["executed"],
+                    "baseline_executed_core_hours": base_s["core_hours"]["executed"],
+                    # Work still waiting or left to run at the end, agent minus baseline, in % of the arrived work.
+                    "excess_unfinished_pct": safe_ratio(100.0 * (
+                        agent_s["core_hours"]["end_queued"] + agent_s["core_hours"]["end_running_remaining"]
+                        - base_s["core_hours"]["end_queued"] - base_s["core_hours"]["end_running_remaining"]),
+                        agent_s["core_hours"]["arrived"]),
+                    "service": service,
+                })
                 summary_path = os.path.join(evaluation_plots_dir, "eval_summary.json")
                 with open(summary_path, "w") as f:
                     json.dump(summary, f, indent=2)

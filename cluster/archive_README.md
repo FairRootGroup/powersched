@@ -25,6 +25,9 @@ Evaluation settings (`<setting>`):
 | `scaled2022` | 2022 divided by 2.686 | main | 1.5 |
 | `trace2611` | held-out year | second (2026-11) | 0.6, 0.9, 1.0, 1.5 |
 | `trace2611_new2022` | 2022 | second (2026-11) | 0.6, 0.9, 1.0, 1.5 |
+| `service` | held-out year of the run | main | 1.0, 1.5, 4.0 |
+
+The `service` evaluations (`de` runs) also record, for agent and baseline, losses by cause, queue capacity, waiting-time percentiles, executed and unfinished work and outcomes per job class (`service` in each run).
 
 ## Results from this archive
 
@@ -34,6 +37,7 @@ With the code release checked out and its Python environment (`requirements.txt`
 python analyze_final.py --sessions <archive>/sessions        # all result sections, see below
 python analyze_probe.py --sessions <archive>/sessions --step 8000000 --seeds 101,201,301
 python analyze_heuristics.py --dir <archive>/heuristics --tag f101
+python analyze_service.py --sessions <archive>/sessions --out <dir>  # service tables
 ```
 
 | Paper | Source |
@@ -45,6 +49,7 @@ python analyze_heuristics.py --dir <archive>/heuristics --tag f101
 | Variability across training runs | `--section variability` |
 | Curriculum comparison | `--section curricula` |
 | Observation ablation (appendix table) | `analyze_probe.py` |
+| Service behaviour (results subsection, appendix tables) | `analyze_service.py` |
 
 ## Reproducing the evaluations
 

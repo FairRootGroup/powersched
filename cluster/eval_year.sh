@@ -13,6 +13,7 @@
 #   TRACE=<log>  workload trace (default: the training trace, data/allusers-main-30.log)
 #   SEEDS=100,200,301  evaluation seeds
 #   CURRICULA=de  curricula whose runs are evaluated (e.g. "de e paper")
+#   ORACLE=1  also compute the oracle references (0: skip them, faster)
 #
 # Results: <session>/eval/m<step>_x<scale>_<TAG>.json (TAG default new<year>). Existing results are skipped, so rerun after an interruption.
 set -euo pipefail
@@ -28,6 +29,7 @@ SCALES="${SCALES:-1.5 1.0}"
 STEPS="${STEPS:-both}"
 SEEDS="${SEEDS:-100,200,301}"
 CURRICULA="${CURRICULA:-de}"
+ORACLE="${ORACLE:-1}"
 TRACE="${TRACE:-data/allusers-main-30.log}"
 [[ -f "$TRACE" ]] || { echo "no $TRACE" >&2; exit 1; }
 if [[ "$YEAR" == heldout ]]; then
@@ -86,10 +88,10 @@ run_one() {
         --session "$session" --output-dir "$OUTPUT_DIR" \
         --efficiency-weight "$w_eff" --price-weight "$w_price" --idle-weight 0.0 --job-age-weight "$w_age" --drop-weight 0.0 \
         --model "$step" --prices "$prices" --hourly-jobs "$TRACE" \
-        --job-arrival-scale "$scale" --eval-months 13 --oracle > "$OUTPUT_DIR/$session/eval/${TAG}_m${step}_x${scale}.log" 2>&1 \
+        --job-arrival-scale "$scale" --eval-months 13 $([[ "$ORACLE" == 1 ]] && echo --oracle) > "$OUTPUT_DIR/$session/eval/${TAG}_m${step}_x${scale}.log" 2>&1 \
         && echo "[$(date '+%F %T')] done  $session m$step x$scale" \
         || echo "[$(date '+%F %T')] FAILED $session m$step x$scale (see its log)"
 }
 export -f run_one
-export PY OUTPUT_DIR YEAR TAG TRACE SEEDS
+export PY OUTPUT_DIR YEAR TAG TRACE SEEDS ORACLE
 xargs -r -P "$PARALLEL" -L 1 bash -c 'run_one "$@"' _ < "$jobs_file"

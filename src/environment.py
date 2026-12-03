@@ -26,6 +26,7 @@ from src.reward_calculation import RewardCalculator, power_consumption_mwh
 from src.baseline import baseline_step
 from src.workload_generator import generate_jobs
 from src.metrics_tracker import MetricsTracker
+from src.service_accounting import ServiceLedger
 from src.oracle import LiquidOracle, ContiguousOracle
 
 
@@ -84,7 +85,8 @@ class ComputeClusterEnv(gym.Env):
                  external_price_times: np.ndarray | None = None,
                  dispatcher: str = "easy",
                  reservation_depth: int = 1,
-                 job_arrival_scale_range: tuple[float, float] | None = None) -> None:
+                 job_arrival_scale_range: tuple[float, float] | None = None,
+                 service_accounting: bool = False) -> None:
         super().__init__()
 
         if dispatcher not in DISPATCHERS:
@@ -126,6 +128,9 @@ class ComputeClusterEnv(gym.Env):
 
         # Initialize metrics tracker
         self.metrics = MetricsTracker()
+        # Job and work accounting per job class (src/service_accounting.py), off unless asked for
+        self.metrics.service_enabled = service_accounting
+        self.metrics.reset_service()
 
         # Initialize cost tracking for long-term analysis
         self.session_dir = f"{output_dir}/{session}"
@@ -233,6 +238,7 @@ class ComputeClusterEnv(gym.Env):
 
     def _reset_timeline_state(self, start_index: int) -> None:
         self.prices.reset(start_index=start_index)
+        self.metrics.reset_service()  # the queue and the running jobs start empty
         self.consecutive_drop_steps = 0
 
         self.state = {
@@ -376,6 +382,7 @@ class ComputeClusterEnv(gym.Env):
         nodes: np.ndarray,
         cores_available: np.ndarray,
         running_jobs: dict[int, dict[str, Any]],
+        ledger: ServiceLedger | None,
     ) -> int:
         """
         Drop all outstanding work for one side of the simulation and reset its cluster.
@@ -385,6 +392,8 @@ class ComputeClusterEnv(gym.Env):
         clean slate.
         """
         flushed_jobs = len(queue) + len(running_jobs)
+        if ledger:
+            ledger.flush(queue.rows(), running_jobs)
 
         queue.clear()
         nodes.fill(0)
@@ -399,12 +408,14 @@ class ComputeClusterEnv(gym.Env):
             self.state['nodes'],
             self.cores_available,
             self.running_jobs,
+            self.metrics.service[0] if self.metrics.service else None,
         )
         baseline_jobs_flushed = self._flush_workload_side(
             self.baseline_queue,
             self.baseline_state['nodes'],
             self.baseline_cores_available,
             self.baseline_running_jobs,
+            self.metrics.service[1] if self.metrics.service else None,
         )
 
         self.metrics.current_running_jobs = 0
@@ -536,6 +547,9 @@ class ComputeClusterEnv(gym.Env):
 
         # Age jobs already waiting before admitting this step's new arrivals.
         queue_aged_dropped = self.queue.age(MAX_JOB_AGE)
+        ledger = self.metrics.service[0] if self.metrics.service else None
+        if ledger:
+            ledger.expire(self.queue.expired_rows)
 
         # Generate new jobs
         self.env_print(f"[2] Generating new jobs...")
@@ -556,7 +570,10 @@ class ComputeClusterEnv(gym.Env):
 
         # Add new jobs to the queue; arrivals beyond its capacity are rejected
         self.env_print(f"[2] Adding {new_jobs_count} new jobs to the queue...")
-        _added, rejected_queue_full = self.queue.add(new_jobs_durations, new_jobs_nodes, new_jobs_cores)
+        added, rejected_queue_full = self.queue.add(new_jobs_durations, new_jobs_nodes, new_jobs_cores)
+        if ledger:
+            ledger.arrive(np.asarray(new_jobs_durations), np.asarray(new_jobs_nodes), np.asarray(new_jobs_cores), added)
+            ledger.before_dispatch(len(self.queue))
         if rejected_queue_full > 0:
             self.metrics.jobs_rejected_queue_full += rejected_queue_full
             self.metrics.episode_jobs_rejected_queue_full += rejected_queue_full
@@ -605,6 +622,8 @@ class ComputeClusterEnv(gym.Env):
         num_unprocessed_jobs = len(self.queue)
         average_future_price = float(np.mean(self.state['predicted_prices']))
         num_used_cores = int(num_on_nodes * CORES_PER_NODE - np.sum(self.cores_available))
+        if ledger:
+            ledger.execute(num_used_cores)
         num_running_jobs = len(self.running_jobs)
 
         # update stats

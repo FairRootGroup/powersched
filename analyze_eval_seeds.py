@@ -34,6 +34,8 @@ METRICS = [
     "max_queue", "baseline_max_queue",
     "agent_energy_mwh", "baseline_off_energy_mwh", "negative_price_hours",
     "agent_neg_price_energy_mwh", "agent_neg_price_cost", "baseline_off_neg_price_energy_mwh", "baseline_off_neg_price_cost",
+    "wait_p95_h", "wait_p99_h", "wait_max_h", "max_queue_before_dispatch", "hours_at_capacity", "hours_with_rejection",
+    "executed_core_hours", "baseline_executed_core_hours", "excess_unfinished_pct",
 ]
 SUMMARY_LINE = "Summary written to "
 

@@ -9,6 +9,9 @@
 #     trace       second trace (data/allusers-main-30-2026-11.log): held-out years and 2022, x0.6/0.9/1.0/1.5
 #     probe       observation ablation on the held-out years (x1.0)
 #     heuristics  rule-based controller settings of the paper (held-out years, x1.0, x1.5)
+#     service     service accounting (loss causes, queue capacity, tail waits, executed and unfinished work,
+#                 job classes; src/service_accounting.py): de runs on their held-out years, x1.0, x1.5, x4.0;
+#                 tables with analyze_service.py
 #     all         all of the above, in this order
 #   PARALLEL=7  evaluations at once (3 processes each; the probe part runs 3 * PARALLEL single runs)
 #
@@ -55,6 +58,9 @@ run_trace() {
 run_probe() {
     STEP=last SEEDS="101 201 301" PARALLEL=$((3 * PARALLEL)) cluster/eval_probe.sh "$OUTPUT_DIR"
 }
+run_service() {
+    CURRICULA=de SCALES="1.0 1.5 4.0" ORACLE=0 TAG=f101_service cluster/eval_year.sh heldout "$OUTPUT_DIR"
+}
 run_heuristics() {
     local specs="demand:headroom=0 price:quantile=0.5,max_wait=12 price:quantile=0.25,max_wait=12"
     specs="$specs price:quantile=0.25,max_wait=48 price:quantile=0,max_wait=24 price:quantile=0,max_wait=48"
@@ -66,6 +72,7 @@ case "$PART" in
     trace) run_trace ;;
     probe) run_probe ;;
     heuristics) run_heuristics ;;
-    all) run_main; run_trace; run_probe; run_heuristics ;;
-    *) echo "part must be main, trace, probe, heuristics or all" >&2; exit 1 ;;
+    service) run_service ;;
+    all) run_main; run_trace; run_probe; run_heuristics; run_service ;;
+    *) echo "part must be main, trace, probe, heuristics, service or all" >&2; exit 1 ;;
 esac

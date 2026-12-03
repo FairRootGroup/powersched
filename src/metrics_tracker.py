@@ -1,6 +1,7 @@
 """Metrics tracking and episode recording for the PowerSched environment."""
 
-from src.config import COST_IDLE_MW, COST_USED_MW, CORES_PER_NODE, MAX_NODES
+from src.config import COST_IDLE_MW, COST_USED_MW, CORES_PER_NODE, MAX_NODES, MAX_QUEUE_SIZE
+from src.service_accounting import ServiceLedger
 
 
 class MetricsTracker:
@@ -23,6 +24,7 @@ class MetricsTracker:
 
     def __init__(self) -> None:
         """Initialize all metric counters."""
+        self.service_enabled = False  # set by the environment (service_accounting)
         self.reset_timeline_metrics()
         self.reset_episode_metrics()
 
@@ -74,6 +76,8 @@ class MetricsTracker:
         self.baseline_jobs_flushed: int = 0
         self.baseline_jobs_rejected_queue_full: int = 0
 
+        self.reset_service()
+
         # Time series data for plotting (cumulative)
         self.on_nodes: list[int] = []
         self.used_nodes: list[int] = []
@@ -87,6 +91,14 @@ class MetricsTracker:
         self.idle_penalties: list[float] = []
         self.job_age_penalties: list[float] = []
         self.rewards: list[float] = []
+
+    def reset_service(self) -> None:
+        """
+        Start the job and work accounting per job class anew ([agent, baseline], with the timeline),
+        or None when it is off (the default; evaluations switch it on).
+        """
+        self.service: tuple[ServiceLedger, ServiceLedger] | None = (
+            (ServiceLedger(MAX_QUEUE_SIZE), ServiceLedger(MAX_QUEUE_SIZE)) if self.service_enabled else None)
 
     def reset_episode_metrics(self) -> None:
         """Reset metrics at the start of each episode."""
