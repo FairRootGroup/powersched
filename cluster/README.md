@@ -23,7 +23,7 @@ These run locally, in the venv, with several evaluations in parallel (`PARALLEL`
 - **`eval_probe.sh [sessions dir]`**: the observation ablation. It runs each run's selected checkpoint on its held-out year with one part of the observation altered (`analyze_obs_probe.py`). Results go to `<session>/eval/probe/`; summarise them with `analyze_probe.py`.
 - **`eval_heuristics.sh "<specs>" [output dir]`**: evaluates the rule-based controllers (`src/heuristics.py`, e.g. `price:quantile=0.25,max_wait=12`) on the price years like the policies. Results go to `sessions/heuristics/test<year>/eval/`; summarise them with `analyze_heuristics.py`.
 
-- **`eval_final.sh <main|trace|probe|heuristics|all> [sessions dir]`**: every evaluation behind the paper's results, on the final checkpoints (8M steps) with evaluation seeds 101/201/301, by calling the three scripts above. Results carry the tag prefix `f101_`. The parts write separate files, so they can run on different machines that share the sessions directory.
+- **`eval_final.sh <main|trace|probe|heuristics|service|all> [sessions dir]`**: every evaluation behind the paper's results, on the final checkpoints (8M steps) with evaluation seeds 101/201/301, by calling the three scripts above. `service` evaluates the `de` runs on their held-out year at ×1.0, ×1.5 and ×4.0 and records the service accounting (`src/service_accounting.py`: losses by cause, queue capacity, waiting-time percentiles, executed and unfinished work, job classes); summarise with `analyze_service.py`. Results carry the tag prefix `f101_`. The parts write separate files, so they can run on different machines that share the sessions directory.
 
 Summaries of the training runs themselves: `analyze_grid.py` and `analyze_validation.py` in the repository root.
 
@@ -31,6 +31,6 @@ Summaries of the training runs themselves: `analyze_grid.py` and `analyze_valida
 
 1. Train: `sbatch cluster/v2_grid.slurm` and `sbatch cluster/v2_weights.slurm` (or `run_v2.sh` per run). The paper uses the `de` runs (main results) and the `e` runs (curriculum comparison).
 2. Evaluate: `cluster/eval_final.sh all sessions/v2`.
-3. Summarise: `python analyze_final.py --sessions sessions/v2` (results tables and text, per section), `python analyze_probe.py --sessions sessions/v2 --step 8000000 --seeds 101,201,301` (observation ablation) and `python analyze_heuristics.py --tag f101` (rule-based controller).
+3. Summarise: `python analyze_final.py --sessions sessions/v2` (results tables and text, per section), `python analyze_probe.py --sessions sessions/v2 --step 8000000 --seeds 101,201,301` (observation ablation) `python analyze_heuristics.py --tag f101` (rule-based controller) and `python analyze_service.py --sessions sessions/v2 --out <dir>` (service tables).
 
 Steps 2 and 3 also work on the archived runs instead of retraining; to summarise the archived controller results, pass their directory: `python analyze_heuristics.py --dir <archive>/heuristics --tag f101`. **`pack_archive.py`** writes that archive: the final checkpoint, validation history, configuration and `f101_` evaluations of every run, the controller evaluations, a manifest with checkpoint hashes, and `archive_README.md` as its README (with the mapping of results to paper sections).
