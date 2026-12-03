@@ -166,7 +166,16 @@ def report(groups) -> None:
               f"excess unfinished max {max(excess_pct(e) for e in evs):.3f} %, "
               f"balance checks nonzero {sum(any(s['checks'].values()) for s in agent + base)}")
         waits = [mean(e["service"]["agent"]["wait_h"]["mean"] for e in groups[(w, scale)]) for w in WEIGHTS]
-        print(f"  mean wait per weight {min(waits):.2f}..{max(waits):.2f} h")
+        print(f"  mean wait per weight {min(waits):.2f}..{max(waits):.2f} h, "
+              f"baseline mean wait max {max(b['wait_h']['mean'] for b in base):.2f} h")
+    for w in WEIGHTS:  # rejected share of the arrivals by runtime class, pooled over the evaluations
+        cls = [e["service"]["agent"]["classes"]["runtime_h"] for e in groups[(w, OVERLOAD)]]
+        shares = []
+        for i, row in enumerate(cls[0]):
+            arrived = sum(c[i]["arrived_jobs"] for c in cls)
+            if arrived:
+                shares.append(f"{row['class']} h {100.0 * sum(c[i]['rejected_jobs'] for c in cls) / arrived:.2f} %")
+        print(f"  x{OVERLOAD} {w} rejected by runtime: " + ", ".join(shares))
 
 
 def main() -> None:
