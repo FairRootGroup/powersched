@@ -26,7 +26,7 @@ class GridCommandTests(unittest.TestCase):
         prices = root / "data-external/prices_2025.csv"
         output = root / "analysis/v2_e3p3s4/s1_pr25_seed101_jobs23"
         args = argparse.Namespace(
-            hourly_jobs=Path("data-internal/allusers-main-30.log"),
+            hourly_jobs=Path("data/allusers-main-30.log"),
             scales="0.25,0.5,0.75,1,1.5,2,2.5,3,4,5",
             efficiency_weight=0.3,
             price_weight=0.3,
@@ -76,14 +76,20 @@ class GridBatchTests(unittest.TestCase):
             "--price-weight", "0.3",
             "--job-age-weight", "0.4",
         ]
-        self.args = grid.build_arg_parser().parse_args(self.cli)
+        self.args = self.parse(self.cli)
         self.runs = grid.build_runs(self.args, self.root)
+
+    @staticmethod
+    def parse(cli):
+        args = grid.build_arg_parser().parse_args(cli)
+        grid.apply_workload_defaults(args)
+        return args
 
     def create_inputs(self):
         paths = {
             self.root / "analyze_arrivalscale_occupancy.py",
             self.root / "train.py",
-            self.root / "data-internal/allusers-main-30.log",
+            self.root / "data/allusers-main-30.log",
             *(run.prices for run in self.runs),
             *(run.checkpoint for run in self.runs),
         }
@@ -120,8 +126,22 @@ class GridBatchTests(unittest.TestCase):
                 self.assertEqual(option(run.command, "--seed"), str(run.eval_seed))
                 self.assertEqual(
                     option(run.command, "--hourly-jobs"),
-                    str(self.root / "data-internal/allusers-main-30.log"),
+                    str(self.root / "data/allusers-main-30.log"),
                 )
+                self.assertEqual(option(run.command, "--scales"), "0.25,0.5,0.75,1,1.5,2,2.5,3,4,5")
+
+    def test_second_trace_and_fixed_evaluation_prices(self):
+        args = self.parse(self.cli + ["--workload", "jobs26", "--eval-prices", "data-external/prices_2022.csv"])
+        runs = grid.build_runs(args, self.root)
+        self.assertEqual(len({run.out_dir for run in runs}), 27)
+        for run in runs:
+            with self.subTest(session=run.session_seed, year=run.test_year, seed=run.eval_seed):
+                self.assertTrue(run.out_dir.name.endswith("_jobs26"))
+                self.assertIn(f"_pr{str(run.test_year)[2:]}_", run.out_dir.name)
+                self.assertEqual(run.prices, self.root / "data-external/prices_2022.csv")
+                self.assertEqual(option(run.command, "--hourly-jobs"),
+                                 str(self.root / "data/allusers-main-30-2026-11.log"))
+                self.assertEqual(option(run.command, "--scales"), "0.15,0.3,0.45,0.6,1,1.25,1.5,1.8,2.4,3")
 
     def test_preflight_requires_exact_checkpoint_even_when_another_exists(self):
         self.create_inputs()

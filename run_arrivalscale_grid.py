@@ -2,9 +2,17 @@
 r"""Run arrival-scale analyses sequentially for three sessions and three years.
 
 Each session/year is evaluated with sampler seeds 101, 201, and 301. Results
-are kept in analysis/v2_<weights>/s<session>_pr<year>_seed<seed>_jobs23/.
-The existing analyzer writes eval_main.csv, summary.csv, plots, and scale logs
-inside each run directory. Idle and drop weights are always 0.0.
+are kept in analysis/v2_<weights>/s<session>_pr<year>_seed<seed>_<workload>/,
+where <year> is the session's held-out year. The existing analyzer writes
+eval_main.csv, summary.csv, plots, and scale logs inside each run directory.
+Idle and drop weights are always 0.0.
+
+--workload selects the trace and its default scales: jobs23 is the main trace
+(data/allusers-main-30.log), jobs26 the second trace
+(data/allusers-main-30-2026-11.log). By default every session is evaluated on
+its held-out year; --eval-prices evaluates all sessions on one price file
+instead (e.g. data-external/prices_2022.csv, with a separate --out-root), and
+<year> in the directory name then identifies the training-year pair.
 
 Example (run with the project's Python environment):
     python run_arrivalscale_grid.py \
@@ -34,8 +42,11 @@ from pathlib import Path
 SESSION_SEEDS = (1, 2, 3)
 TEST_YEARS = (2023, 2024, 2025)
 EVAL_SEEDS = (101, 201, 301)
-#DEFAULT_SCALES = "0.25,0.5,0.75,1,1.5,2,2.5,3,4,5" # for 23 jobs
-DEFAULT_SCALES = "0.15,0.3,0.45,0.6,1,1.25,1.5,1.8,2.4,3" # for 26 jobs
+# workload tag -> (trace, default scales)
+WORKLOADS = {
+    "jobs23": (Path("data/allusers-main-30.log"), "0.25,0.5,0.75,1,1.5,2,2.5,3,4,5"),
+    "jobs26": (Path("data/allusers-main-30-2026-11.log"), "0.15,0.3,0.45,0.6,1,1.25,1.5,1.8,2.4,3"),
+}
 
 
 @dataclass(frozen=True)
@@ -113,15 +124,27 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--price-weight", required=True, type=nonnegative_weight)
     parser.add_argument("--job-age-weight", required=True, type=nonnegative_weight)
     parser.add_argument("--model", type=int, default=8_000_000)
-    parser.add_argument("--hourly-jobs", type=Path, default=Path("data-internal/allusers-main-30-2026-11.log"))
+    parser.add_argument("--workload", choices=sorted(WORKLOADS), default="jobs23",
+                        help="Trace, default scales and output suffix (default: jobs23, the main trace).")
+    parser.add_argument("--hourly-jobs", type=Path, default=None, help="Override the workload's trace.")
     parser.add_argument("--prices-dir", type=Path, default=Path("data-external"))
+    parser.add_argument("--eval-prices", type=Path, default=None,
+                        help="Evaluate every session on this price file instead of its held-out year.")
     parser.add_argument("--out-root", type=Path, default=Path("analysis"))
-    parser.add_argument("--scales", default=DEFAULT_SCALES)
+    parser.add_argument("--scales", default=None, help="Override the workload's default scales.")
     parser.add_argument(
         "--dry-run", action="store_true",
         help="Print all 27 commands without checking input files, creating outputs, or running analyses.",
     )
     return parser
+
+
+def apply_workload_defaults(args: argparse.Namespace) -> None:
+    trace, scales = WORKLOADS[args.workload]
+    if args.hourly_jobs is None:
+        args.hourly_jobs = trace
+    if args.scales is None:
+        args.scales = scales
 
 
 def build_runs(args: argparse.Namespace, project_root: Path) -> list[Run]:
@@ -139,10 +162,13 @@ def build_runs(args: argparse.Namespace, project_root: Path) -> list[Run]:
     for session_seed in SESSION_SEEDS:
         for test_year in TEST_YEARS:
             session = session_root / f"de_{tag}_s{session_seed}_test{test_year}"
-            prices = prices_dir / f"prices_{test_year}.csv"
+            if args.eval_prices is None:
+                prices = prices_dir / f"prices_{test_year}.csv"
+            else:
+                prices = resolve_path(args.eval_prices, project_root)
             checkpoint = session / "models" / model_weights / f"{args.model}.zip"
             for eval_seed in EVAL_SEEDS:
-                out_dir = group_dir / f"s{session_seed}_pr{test_year % 100:02d}_seed{eval_seed}_jobs26"
+                out_dir = group_dir / f"s{session_seed}_pr{test_year % 100:02d}_seed{eval_seed}_{args.workload}"
                 runs.append(Run(
                     session_seed=session_seed,
                     test_year=test_year,
@@ -232,6 +258,7 @@ def run_grid(runs: list[Run], project_root: Path) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = build_arg_parser()
     args = parser.parse_args(argv)
+    apply_workload_defaults(args)
     if args.model <= 0:
         parser.error("--model must be positive")
     try:
