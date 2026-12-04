@@ -31,7 +31,13 @@ powersched/
 │   ├── analysis_naming.py  # Standardized directory/model name construction from weight configs
 │   ├── analysis_reporting.py # Savings reporting and validation utilities
 │   ├── arrival_scale.py    # Job arrival scaling validation
-│   └── evaluation_summary.py # Episode summary formatting and occupancy calculations
+│   ├── evaluation_summary.py # Episode summary formatting and occupancy calculations
+│   ├── heuristics.py       # Rule-based controllers (price threshold, demand following; train.py --heuristic)
+│   ├── oracle.py           # Relaxed perfect-foresight cost reference (per episode)
+│   ├── service_accounting.py # Job and core-hour ledger of evaluations (losses, queue, waits, end state, job classes)
+│   ├── multi_run_analysis.py # Hierarchical aggregation of workload-sweep evaluations (27 per setting)
+│   ├── analysis_metrics.py, evaluation_csv.py # Helpers of the sweep analysis scripts
+│   └── session_log.py      # Run metadata in session logs
 ├── test/                   # Test files (all start with test_)
 │   ├── run_all.py          # Run all tests
 │   ├── test_checkenv.py    # Environment validation
@@ -59,6 +65,11 @@ powersched/
 ├── analyze_grid.py                    # Analysis: held-out-year results of a grid per config, wait budget and scale
 ├── analyze_probe.py                   # Analysis: observation ablation of the selected checkpoints (cluster/eval_probe.sh)
 ├── analyze_heuristics.py              # Analysis: rule-based controller results per setting and scale (cluster/eval_heuristics.sh)
+├── analyze_final.py                   # Analysis: the paper's result numbers from the final-checkpoint evaluations (cluster/eval_final.sh)
+├── analyze_service.py                 # Analysis: service tables (loss causes, tail waits, unfinished work, job classes)
+├── analyze_jobs.py                    # Analysis: jobs-per-hour statistics of a trace (raw, hourly, aggregated)
+├── run_arrivalscale_grid.py           # Workload sweep: 27 arrival-scale evaluations per weight combination (--workload jobs23|jobs26)
+├── plot_reward_shapes_alt.py          # Plot of the reward component shapes
 ├── data/                   # Sample data
 │   └── workload_statistics/ # Workload log analysis scripts and aggregate stats
 ├── data-internal/          # Full Slurm logs
@@ -166,6 +177,13 @@ python -m test.test_validation
 # Service accounting: every job and core-hour accounted for, per job class, agent and baseline
 python -m test.test_service_accounting
 
+# Completion metrics: jobs count as completed only when they finish
+python -m test.test_job_completion_metrics
+
+# Workload-sweep tooling: grid orchestration (run_arrivalscale_grid.py) and multi-run aggregation
+python -m test.test_run_arrivalscale_grid
+python -m test.test_multi_run_analysis
+
 # Workload generator tests
 python -m test.test_sanity_workloadgen
 python -m test.test_determinism_workloadgen
@@ -203,11 +221,13 @@ Tests run automatically on push/PR to master/main via `.github/workflows/tests.y
 ## Key Training Parameters
 
 The system uses weighted reward components:
-- `--efficiency-weight` (default 0.7): Weight for job processing efficiency
-- `--price-weight` (default 0.2): Weight for electricity price optimization
-- `--idle-weight` (default 0.1): Penalty weight for idle nodes
-- `--job-age-weight` (default 0.0): Penalty weight for job waiting time
-- `--drop-weight` (default 0.0): Penalty weight for lost jobs (age expiry or queue-full rejection)
+- `--efficiency-weight` (default 0.7): Weight of the energy-efficiency term (useful core-hours per energy) and of the blackout bonus
+- `--price-weight` (default 0.2): Weight of the price-response term (useful work in cheap vs expensive hours of the 24 h window, negative-price bonus)
+- `--idle-weight` (default 0.1): Penalty weight for idle nodes (0 in the reported runs)
+- `--job-age-weight` (default 0.0): Weight of the service-pressure term (under-serving waiting work in cheap hours); the name is historical
+- `--drop-weight` (default 0.0): Optional extra weight for lost jobs (0 in the reported runs)
+
+Always active, outside the weights: a starvation penalty for waiting work older than the 24 h grace period while little is running, and a loss penalty per step with lost jobs (`src/reward_calculation.py`). The reported runs use the weights `e<eff>p<price>s<age>` in tenths (`cluster/run_v2.sh`), e.g. e4p4s2.
 
 **Workload generator options** (pass `--workload-gen` to enable; replaces historical log samplers):
 - `--workload-gen`: Arrival mode — `flat`, `poisson`, or `uniform` (default: disabled)
@@ -249,9 +269,10 @@ Additional training options:
 
 ## Data Files
 
-- `data/`: Contains job duration samples and price data
+- `data/`: Anonymised job traces (`allusers-main-30.log` main trace, `allusers-main-30-2026-11.log` second trace, others) and duration samples
+- `data-external/`: Hourly day-ahead electricity prices (DE-LU) 2022–2025
 - `data/workload_statistics/`: Aggregate workload statistics and analysis scripts (`analyze_workload_logs.py`, `workload_logs.txt`) used to calibrate workload generator parameters
-- `data-internal/`: Contains complete Slurm logs with job characteristics (nodes, cores, duration)
+- `data-internal/`: Not in the repository: full Slurm logs, and the paper (`data-internal/paper/`, a separate git repository)
 - `sessions/`: Training session outputs (logs, models, plots)
 - `test/test_output/`: Output files from test runs (e.g., distribution plots from `test_inspect_workloadgen.py`)
 - Models are saved as `.zip` files every 100K steps during training
@@ -318,11 +339,11 @@ Interactive script that runs the generator for a configurable number of hours, p
 - The observation is a scaled copy of the raw state (`ComputeClusterEnv._observation`): fixed transforms to roughly [-1, 1] (nodes: -1 off / 0 idle / remaining hours / 170; prices / 100; counts and core-hours log-scaled to [0, 1]), so it means the same in every curriculum stage and price year and needs no saved statistics. `env.state` stays in simulation units
 - One simulation clock: job arrivals (hourly sampler) and the time features follow the hour of day of the current price hour. With `--prices`, that is the CSV's local timestamp (`prices.load_price_csv`), including DST and the real weekday. `--prices` takes several comma-separated CSVs (e.g. `data-external/prices_2023.csv,data-external/prices_2025.csv`), concatenated in order, each hour keeping its own timestamp
 - Action space: `[action_type, magnitude]` - action_type 0 = switch nodes off, 1 = keep, 2 = switch on; magnitude indexes `NODE_CHANGE_STEPS` (1, 2, 4, ... 256 nodes)
-- Rewards balance efficiency, cost savings, and resource utilization
+- Reward: weighted energy-efficiency, price-response and service-pressure terms plus intrinsic starvation and loss penalties; during training, loss in 3 consecutive steps flushes the state and ends the episode (`--flush-after-drop-streak`, off in validation and evaluation)
 - Cluster configuration: 335 nodes max, 96 cores per node, up to 16 nodes per job
 - Job queue: one FIFO queue of all waiting jobs (`JobQueue`, max 52,500 jobs; arrivals beyond it are rejected), max 1500 new jobs per hour, max 170h runtime
 - Power consumption: 150W idle, 450W used per node
-- Baseline comparison: greedy scheduler that keeps all nodes on and processes jobs FIFO
+- Baselines: always-on (all nodes powered) and idle-free (same dispatch timeline, only busy nodes charged; the reference for savings), both with the same dispatcher as the agent; rule-based controllers in `src/heuristics.py`
 
 ## Evaluation Metrics
 
