@@ -3,7 +3,8 @@
 Collect the trained runs behind the paper's results into an archive directory (and a .tar.gz of it).
 
   python cluster/pack_archive.py [--sessions sessions/v2] [--heuristics sessions/heuristics] \
-      [--out archive/powersched-v2-runs] [--curricula de,e]
+      [--out archive/powersched-v2-runs] [--curricula de,e] \
+      [--sweep jobs23=<raw_measurements.csv> --sweep jobs26=... --sweep jobs26_pr22=...]
 
 Per run (<out>/sessions/<run>/, the layout train.py and the evaluation scripts expect):
   models/<weights>/8000000.zip    final checkpoint (8M steps), the one all results use
@@ -12,12 +13,15 @@ Per run (<out>/sessions/<run>/, the layout train.py and the evaluation scripts e
   eval/*_f101_*.json              evaluations of cluster/eval_final.sh (seeds 101/201/301, 364 days)
   eval/probe/m8000000_*_s{101,201,301}.json  observation ablation
 Rule-based controller evaluations go to <out>/heuristics/test<year>/eval/*_f101.json.
+Workload sweeps (--sweep NAME=CSV, the per-evaluation table of analyze_sweep.py) go to
+<out>/sweeps/<NAME>/raw_measurements.csv, with run paths made relative to the grid's output root.
 manifest.csv lists every run with its configuration and the checkpoint's SHA-256.
 
 The paper's numbers then follow from the archive alone (see cluster/archive_README.md, copied into it):
   python analyze_final.py --sessions <out>/sessions
   python analyze_probe.py --sessions <out>/sessions --step 8000000 --seeds 101,201,301
   python analyze_heuristics.py --dir <out>/heuristics --tag f101
+  python analyze_sweep.py --raw <out>/sweeps/jobs23/raw_measurements.csv --out <dir>
 """
 
 from __future__ import annotations
@@ -29,6 +33,8 @@ import hashlib
 import json
 import os
 import re
+
+import pandas as pd
 import shutil
 import tarfile
 
@@ -119,12 +125,25 @@ def pack_run(session_dir: str, out_sessions: str) -> dict:
     }
 
 
+def pack_sweep(name: str, raw_csv: str, out: str) -> int:
+    """Copy one sweep's per-evaluation table; source paths keep only <model dir>/<run dir>/<file>."""
+    raw = pd.read_csv(raw_csv)
+    if "source_csv" in raw:
+        raw["source_csv"] = raw["source_csv"].map(lambda p: "/".join(str(p).split("/")[-3:]))
+    dst = os.path.join(out, "sweeps", name, "raw_measurements.csv")
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    raw.to_csv(dst, index=False)
+    return len(raw)
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--sessions", default="sessions/v2")
     p.add_argument("--heuristics", default="sessions/heuristics")
     p.add_argument("--out", default="archive/powersched-v2-runs")
     p.add_argument("--curricula", default="de,e")
+    p.add_argument("--sweep", action="append", default=[], metavar="NAME=CSV",
+                   help="workload sweep: name and its raw_measurements.csv (repeat per setting)")
     a = p.parse_args()
     curricula = set(a.curricula.split(","))
     if os.path.exists(a.out):
@@ -139,12 +158,18 @@ def main() -> None:
     heuristics = sorted(glob.glob(os.path.join(a.heuristics, "test*", "eval", "*_f101.json")))
     if not heuristics:
         problems.append(f"{a.heuristics}: no rule-based controller results (test*/eval/*_f101.json)")
+    sweeps = [item.split("=", 1) for item in a.sweep]
+    problems += [f"--sweep {item}: expected NAME=CSV" for item, parts in zip(a.sweep, sweeps) if len(parts) != 2]
+    problems += [f"--sweep {name}: missing {path}" for name, path in (x for x in sweeps if len(x) == 2)
+                 if not os.path.isfile(path)]
     if problems:
         raise SystemExit("cannot pack the archive:\n  " + "\n  ".join(problems))
 
     rows = [pack_run(sd, os.path.join(a.out, "sessions")) for sd in runs]
     for f in heuristics:
         copy(f, os.path.join(a.out, "heuristics", os.path.relpath(f, a.heuristics)))
+
+    n_sweep = {name: pack_sweep(name, path, a.out) for name, path in sweeps}
 
     with open(os.path.join(a.out, "manifest.csv"), "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))
@@ -160,6 +185,8 @@ def main() -> None:
     n_probe = sum(r["probe_evaluations"] for r in rows)
     print(f"{len(rows)} runs, {n_eval} evaluation files, {n_probe} probe files -> {a.out}, {tar_path} "
           f"({os.path.getsize(tar_path) / 1e6:.1f} MB)")
+    for name, n in n_sweep.items():
+        print(f"  sweep {name}: {n} evaluations")
 
 
 if __name__ == "__main__":

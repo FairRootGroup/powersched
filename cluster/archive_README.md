@@ -12,8 +12,9 @@ Trained policies and evaluation outputs behind the results of the PowerSched pap
   - `eval/m8000000_x<scale>_f101_<setting>.json`: evaluations with seeds 101, 201 and 301 over 364 days; `runs` holds one summary per seed.
   - `eval/probe/m8000000_x1.0_<variant>_s<seed>.json`: observation ablation (`de` runs).
 - `heuristics/test<year>/eval/*_f101.json`: the rule-based controller on the same price years and seeds.
+- `sweeps/<setting>/raw_measurements.csv`: the workload sweeps, one row per evaluation (weight combination, arrival scale, held-out year, training seed, evaluation seed): `jobs23` main trace with held-out prices, `jobs26` second trace with held-out prices, `jobs26_pr22` second trace with 2022 prices. In `jobs26_pr22`, `eval_year` is the run's held-out year, which identifies its training-year pair; the prices are 2022 for all runs.
 
-Runs are named `<curriculum>[_<weights>]_s<seed>_test<year>`. Curriculum `de` (45 runs: five weight combinations × three training seeds × three held-out years) gives the main results; `e` (9 runs, weights e4p4s2) is the curriculum comparison. Weights `e<eff>p<price>s<age>` are the efficiency, price and job-age weights in tenths; without a tag, e4p4s2.
+Runs are named `<curriculum>[_<weights>]_s<seed>_test<year>`. Curriculum `de` (45 runs: five weight combinations × three training seeds × three held-out years) gives the main results; `e` (9 runs, weights e4p4s2) is the curriculum comparison. Weights `e<eff>p<price>s<age>` are the efficiency, price and service-pressure (job-age) weights in tenths; without a tag, e4p4s2.
 
 Evaluation settings (`<setting>`):
 
@@ -38,7 +39,10 @@ python analyze_final.py --sessions <archive>/sessions        # all result sectio
 python analyze_probe.py --sessions <archive>/sessions --step 8000000 --seeds 101,201,301
 python analyze_heuristics.py --dir <archive>/heuristics --tag f101
 python analyze_service.py --sessions <archive>/sessions --out <dir>  # service tables
+python analyze_sweep.py --raw <archive>/sweeps/jobs23/raw_measurements.csv --out <dir>  # sweep figures and tables
 ```
+
+For the two second-trace sweeps, add `--reference-scale 0.6`.
 
 | Paper | Source |
 |---|---|
@@ -50,6 +54,7 @@ python analyze_service.py --sessions <archive>/sessions --out <dir>  # service t
 | Curriculum comparison | `--section curricula` |
 | Observation ablation (appendix table) | `analyze_probe.py` |
 | Service behaviour (results subsection, appendix tables) | `analyze_service.py` |
+| Workload sweeps (figures, appendix tables, tail waits) | `analyze_sweep.py` on `sweeps/jobs23`, `jobs26`, `jobs26_pr22` |
 
 ## Reproducing the evaluations
 
@@ -60,6 +65,8 @@ cluster/eval_final.sh all sessions/v2
 ```
 
 re-runs every evaluation above. Existing results are skipped; to recompute them, first remove `eval/*_f101_*` and `eval/probe/` in every session (`rm -r sessions/v2/*/eval/*_f101_* sessions/v2/*/eval/probe`). The controller is evaluated into the code's `sessions/heuristics/` (summary: `python analyze_heuristics.py --tag f101`); remove `sessions/heuristics/test*/eval/*_f101.json` to recompute it. Evaluation is deterministic given the checkpoint, prices, trace and seed. The archived results were produced with commit 05a7125 of the code, the `service` evaluations with the service accounting added on top of it; the accounting does not change the simulation (the `service` evaluations at ×1.0 and ×1.5 give the same savings as `heldout`), so the code release this archive accompanies reproduces all of them.
+
+The sweeps were run with `run_arrivalscale_grid.py` on the final checkpoints of the `de` runs (ten arrival scales per setting, seeds 101, 201 and 301, 364 days each; commands in `cluster/README.md`). Their per-run output directories are not archived; `raw_measurements.csv` holds every evaluation's totals, and `source_csv` names the run directory each row came from. At scale 1.0 of `jobs23`, the sweep's costs agree with those of the `heldout` evaluations above for every run and seed (the sweep records costs in whole euros).
 
 ## Reproducing the training
 
