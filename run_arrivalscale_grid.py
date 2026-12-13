@@ -42,6 +42,7 @@ from pathlib import Path
 SESSION_SEEDS = (1, 2, 3)
 TEST_YEARS = (2023, 2024, 2025)
 EVAL_SEEDS = (101, 201, 301)
+DEFAULT_WEIGHTS = "e4p4s2"
 # workload tag -> (trace, default scales)
 WORKLOADS = {
     "jobs23": (Path("data/allusers-main-30.log"), "0.25,0.5,0.75,1,1.5,2,2.5,3,4,5"),
@@ -118,7 +119,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
         "--session-root", required=True, type=Path,
-        help="Parent of de_<weights>_s<1|2|3>_test<2023|2024|2025> session directories.",
+        help="Parent of de[_<weights>]_s<1|2|3>_test<2023|2024|2025> session directories "
+             "(named as by cluster/run_v2.sh, without <weights> for e4p4s2).",
     )
     parser.add_argument("--efficiency-weight", required=True, type=nonnegative_weight)
     parser.add_argument("--price-weight", required=True, type=nonnegative_weight)
@@ -161,7 +163,9 @@ def build_runs(args: argparse.Namespace, project_root: Path) -> list[Run]:
     runs = []
     for session_seed in SESSION_SEEDS:
         for test_year in TEST_YEARS:
-            session = session_root / f"de_{tag}_s{session_seed}_test{test_year}"
+            # cluster/run_v2.sh leaves the default weights out of the session name.
+            prefix = "de" if tag == DEFAULT_WEIGHTS else f"de_{tag}"
+            session = session_root / f"{prefix}_s{session_seed}_test{test_year}"
             if args.eval_prices is None:
                 prices = prices_dir / f"prices_{test_year}.csv"
             else:

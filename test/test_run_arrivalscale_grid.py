@@ -130,6 +130,13 @@ class GridBatchTests(unittest.TestCase):
                 )
                 self.assertEqual(option(run.command, "--scales"), "0.25,0.5,0.75,1,1.5,2,2.5,3,4,5")
 
+    def test_default_weights_use_run_v2_session_names(self):
+        args = self.parse(["--session-root", str(self.root / "sessions"), "--efficiency-weight", "0.4",
+                           "--price-weight", "0.4", "--job-age-weight", "0.2"])
+        runs = grid.build_runs(args, self.root)
+        self.assertEqual(runs[0].session, self.root / "sessions" / "de_s1_test2023")
+        self.assertEqual(runs[0].out_dir.parent.name, "v2_e4p4s2")
+
     def test_second_trace_and_fixed_evaluation_prices(self):
         args = self.parse(self.cli + ["--workload", "jobs26", "--eval-prices", "data-external/prices_2022.csv"])
         runs = grid.build_runs(args, self.root)

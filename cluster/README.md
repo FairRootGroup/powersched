@@ -33,4 +33,14 @@ Summaries of the training runs themselves: `analyze_grid.py` and `analyze_valida
 2. Evaluate: `cluster/eval_final.sh all sessions/v2`.
 3. Summarise: `python analyze_final.py --sessions sessions/v2` (results tables and text, per section), `python analyze_probe.py --sessions sessions/v2 --step 8000000 --seeds 101,201,301` (observation ablation) `python analyze_heuristics.py --tag f101` (rule-based controller) and `python analyze_service.py --sessions sessions/v2 --out <dir>` (service tables).
 
+4. Workload sweeps (ten arrival scales per setting, 27 evaluations per weight combination and scale, long: about 1,350 year-long evaluations per setting). For each weight combination, e.g. e2p2s6 (`--efficiency-weight 0.2 --price-weight 0.2 --job-age-weight 0.6`), and each setting:
+   ```bash
+   W="--session-root sessions/v2 --efficiency-weight 0.2 --price-weight 0.2 --job-age-weight 0.6"
+   python run_arrivalscale_grid.py $W --workload jobs23 --out-root analysis/jobs23                 # main trace, held-out years
+   python run_arrivalscale_grid.py $W --workload jobs26 --out-root analysis/jobs26                 # second trace, held-out years
+   python run_arrivalscale_grid.py $W --workload jobs26 --eval-prices data-external/prices_2022.csv \
+       --out-root analysis/jobs26_pr22                                                             # second trace, 2022 prices
+   ```
+   then the tables and figures per setting: `python analyze_sweep.py --input-dirs analysis/jobs23 --jobs 23 --out sweep_jobs23` (with `--reference-scale 0.6` for the two second-trace settings). `analyze_sweep.py --raw <dir>/multi_run_tables/raw_measurements.csv` redraws them from an archived sweep.
+
 Steps 2 and 3 also work on the archived runs instead of retraining; to summarise the archived controller results, pass their directory: `python analyze_heuristics.py --dir <archive>/heuristics --tag f101`. **`pack_archive.py`** writes that archive: the final checkpoint, validation history, configuration and `f101_` evaluations of every run, the controller evaluations, a manifest with checkpoint hashes, and `archive_README.md` as its README (with the mapping of results to paper sections).

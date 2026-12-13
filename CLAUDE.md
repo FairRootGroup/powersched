@@ -69,6 +69,7 @@ powersched/
 ├── analyze_service.py                 # Analysis: service tables (loss causes, tail waits, unfinished work, job classes)
 ├── analyze_jobs.py                    # Analysis: jobs-per-hour statistics of a trace (raw, hourly, aggregated)
 ├── run_arrivalscale_grid.py           # Workload sweep: 27 arrival-scale evaluations per weight combination (--workload jobs23|jobs26)
+├── analyze_sweep.py                   # Workload sweep: aggregation, tables and the paper's sweep figures (from the grid or an archived raw_measurements.csv)
 ├── plot_reward_shapes_alt.py          # Plot of the reward component shapes
 ├── data/                   # Sample data
 │   └── workload_statistics/ # Workload log analysis scripts and aggregate stats
@@ -183,6 +184,7 @@ python -m test.test_job_completion_metrics
 # Workload-sweep tooling: grid orchestration (run_arrivalscale_grid.py) and multi-run aggregation
 python -m test.test_run_arrivalscale_grid
 python -m test.test_multi_run_analysis
+python -m test.test_analyze_sweep
 
 # Workload generator tests
 python -m test.test_sanity_workloadgen
