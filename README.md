@@ -1,5 +1,5 @@
 [![Tests](https://github.com/FairRootGroup/powersched/actions/workflows/tests.yml/badge.svg)](https://github.com/FairRootGroup/powersched/actions/workflows/tests.yml)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21888087.svg)](https://doi.org/10.5281/zenodo.21888087)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21888086.svg)](https://doi.org/10.5281/zenodo.21888086)
 
 # PowerSched
 
